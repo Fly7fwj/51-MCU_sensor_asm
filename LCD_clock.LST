@@ -1,0 +1,1495 @@
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE     1
+
+
+MACRO ASSEMBLER A51 V8.02c
+OBJECT MODULE PLACED IN LCD_clock.OBJ
+ASSEMBLER INVOKED BY: C:\Keil_v5\C51\BIN\A51.EXE LCD_clock.asm SET(SMALL) DEBUG EP
+
+LOC  OBJ            LINE     SOURCE
+
+                       1     ;*******ZLG7289 PARAMETERS*******
+  0080                 2             ZLG_CS                          EQU             P0.0    ;/CS  of ZLG7289
+  0081                 3             ZLG_CLK                         EQU             P0.1    ;CLK  of ZLG7289
+  0082                 4             ZLG_DATA                        EQU             P0.2    ;DIO  of ZLG7289
+  0083                 5             ZLG_KEY                         EQU             P0.3    ;/KEY of ZLG7289
+                       6     
+  0030                 7             ZLG_BIT_CNT                     EQU             30H     ;The number of data sended
+  0031                 8             ZLG_REC_BUF                     EQU             31H     ;The buffer of data sended
+  0032                 9             ZLG_SEND_BUF            EQU             32H     ;The buffer of data received
+  0033                10             ZLG_DECIMAL                     EQU             33H     ;The digit of decimal
+                      11     
+  0034                12             TAG_OF_KEYDOWN          EQU             34H     ;00H:no key down          0FFH:a ke
+                             y has been pushed
+  0035                13             TAG_OF_REFRESH          EQU             35H     ;00h:no need refresh  0FFH:to refre
+                             sh   
+  0036                14             TAG_OF_REC          EQU         36H
+                      15                     
+  0037                16             DISPOAL_NUM         EQU     37H
+                      17                     
+  0038                18         DISPOAL_0           EQU     38H
+  0039                19             DISPOAL_1           EQU     39H 
+  003A                20             DISPOAL_2           EQU     3AH
+                      21             
+  003B                22             REFRESH_TIME        EQU         3BH
+                      23     ;*******Time buffer PARAMETERS********
+  003C                24             TIME_HOUR_BUFF          EQU             3CH
+  003D                25             TIME_MINUTE_BUFF        EQU             3DH
+  003E                26             TIME_SECOND_BUFF        EQU             3EH
+  003F                27             TIME_50MS_COUNTER       EQU             3FH
+                      28                     
+  0085                29             LCD_CS                          EQU             P0.5
+  0086                30             LCD_SID                 EQU             P0.6
+  0087                31             LCD_SCLK                        EQU             P0.7
+                      32             ;*******DELAY PARAMETERS*******
+                      33     ;  40+
+  0041                34         UART_REC_DATA       EQU     41H
+                      35                     
+0042                  36             ORG                                             42H     
+0042                  37             UART_REC_BUF:       DS          15
+                      38     
+  0053                39         UART_REC_STATE      EQU     53H
+  0054                40         UART_REC_NUM        EQU     54H
+                      41     
+  0055                42             UART_SEND_BUF       EQU     55H
+  0056                43         UART_REC_FLAG       EQU     56H
+                      44             
+005A                  45         org                         5AH             
+005A                  46             DEC_NUM:            DS      5 
+                      47                     
+  0060                48             DISPOAL_COUNT       EQU     60H         
+                      49             
+                      50     ;*******LCD PARAMETERS*******
+  0061                51         LCD_COMM_BUFF               EQU             61H
+  0062                52             LCD_DATA_BUFF           EQU             62H
+  0063                53             LCD_BIT_CNT_BUFF        EQU             63H     ;The number of data sended
+  0064                54             LCD_STRING_LENGTH       EQU             64H
+  0065                55             LCD_POSITION_BUFF       EQU             65H
+                      56                     
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE     2
+
+  0066                57             TEMP_NUM            EQU     66H
+  0067                58             UART_REC_CNT        EQU     67H
+                      59                     
+  0068                60             BIT_TMP             BIT     68H
+  0069                61             BIT_NUM             EQU     69H ;0- 32   1-16
+                      62                     
+  006A                63             TAG_HEAD0           EQU     6AH
+                      64                     
+  006F                65             TAG_INQUIRY         EQU     6FH ; 0 - lux  1 - tphh
+                      66                     
+                      67     ;*******DELAY PARAMETERS*******
+  0070                68             VAR_DELAY                       EQU             70H     ;The variable for delay fun
+                             ction
+  0071                69             VAR_DELAY_1                     EQU             71H
+  0072                70             VAR_DELAY_2                     EQU             72H
+  0073                71             VAR_DELAY_3                     EQU             73H
+                      72     
+                      73     ;=================================================
+0000                  74             org             0000H
+0000 0130             75             ajmp    MAIN
+                      76     ;*****************************************************************
+000B                  77             org             000BH
+000B 01CA             78             jmp             interrupt_T0
+                      79     ;=================================================
+0023                  80             org             0023H
+0023 01ED             81             jmp             INTERRUPT_SERIAL
+0030                  82             org             0030H
+0030                  83     MAIN:
+0030 12004A           84             lcall   system_initialize
+                      85             
+                      86             
+                      87             
+                      88     
+0033                  89     MAIN_LOOP:
+0033 E534             90         mov    a,TAG_OF_KEYDOWN
+0035 6009             91             jz     DISPLAY_LOOP
+0037 1205F7           92             lcall  read_key
+003A 120603           93             lcall  manage_key
+003D 753400           94             mov    TAG_OF_KEYDOWN,#0
+0040                  95     DISPLAY_LOOP:
+                      96        ;Refresh display per second
+0040 E535             97             mov             a,TAG_OF_REFRESH
+0042 6003             98             jz              NEXT_LOOP
+0044 1204DB           99             lcall   refresh_screen
+                     100     
+0047                 101     NEXT_LOOP:
+0047 80EA            102             jmp             MAIN_LOOP
+                     103             
+0049 22              104     ret
+                     105     ;*****************************************************************
+004A                 106     system_initialize:
+004A D280            107             setb    ZLG_CS
+004C D283            108             setb    ZLG_KEY
+004E D282            109             setb    ZLG_DATA
+0050 120727          110             lcall   delay_500MS
+                     111     
+                     112             ;Initialize ZLG7289
+0053 7532A4          113             mov             ZLG_SEND_BUF,#10100100B         
+0056 12061C          114             lcall   zlg_send
+0059 D280            115             setb    ZLG_CS                          ;Set standby mode
+                     116     
+                     117             ;Initialize LCD
+005B 1204AC          118             lcall init_lcd
+                     119     
+                     120             ;Initialize all var
+005E 753C12          121             mov             TIME_HOUR_BUFF,         #12H
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE     3
+
+0061 753D00          122             mov             TIME_MINUTE_BUFF,       #00H
+0064 753E00          123             mov             TIME_SECOND_BUFF,       #00H
+0067 753F00          124             mov             TIME_50MS_COUNTER,      #00H
+                     125     
+006A 753400          126             mov             TAG_OF_KEYDOWN,         #00H    ;No key has been pushed
+006D 753500          127             mov             TAG_OF_REFRESH,         #00H     ;No need to refresh
+0070 753B01          128         mov         REFRESH_TIME,           #1
+                     129     
+0073 755300          130             mov     UART_REC_STATE,   #0      ; Clear receive state
+0076 756700          131             mov     UART_REC_CNT,     #0      ; Clear receive counter  
+0079 755600          132             mov     UART_REC_FLAG,    #0      ; Clear receive flag
+007C 754100          133             mov     UART_REC_DATA,    #0      ; Clear receive data
+007F 755400          134             mov     UART_REC_NUM,     #0      ; Clear receive number
+0082 756F01          135             mov     TAG_INQUIRY,      #1
+                     136             ; 可选：清零接收缓冲区
+0085 7842            137             mov     r0, #UART_REC_BUF
+0087 790F            138             mov     r1, #15
+0089                 139     CLEAR_BUF_LOOP:
+0089 7600            140             mov     @r0, #0
+008B 08              141             inc     r0
+008C D9FB            142             djnz    r1, CLEAR_BUF_LOOP
+                     143     
+008E 785A            144             mov     r0, #DEC_NUM
+0090 7905            145             mov     r1, #5
+0092                 146     CLEAR_NUM_LOOP:
+0092 7600            147             mov     @r0, #0
+0094 08              148             inc     r0
+0095 D9FB            149             djnz    r1, CLEAR_NUM_LOOP
+                     150             
+0097 759850          151             mov      SCON,                          #50H
+                     152             
+009A 758921          153             mov          TMOD,                              #21H
+009D 758DFD          154             mov      TH1,                           #0FDH
+00A0 758BFD          155             mov      TL1,                           #0FDH
+                     156             
+00A3 C2AB            157             clr              ET1
+00A5 D28E            158             setb     TR1    
+00A7 D2AC            159             setb     ES
+                     160             
+00A9 758C3C          161             mov              TH0,                           #3CH    ;50ms,load number
+00AC 758AB0          162             mov              TL0,                           #0B0H
+                     163             
+00AF D28C            164             setb     TR0            ;Start T0
+00B1 D2A9            165             setb     ET0            ;Enable T0 inerrupt
+00B3 D2AF            166             setb     EA             ;Enable interrupt       
+                     167             
+00B5 C299            168             clr      TI
+                     169             
+00B7 7555A5          170             mov      UART_SEND_BUF,#0A5H
+00BA 1200E4          171             lcall    UART_SEND
+00BD 755500          172             mov      UART_SEND_BUF,#00H
+00C0 1200E4          173             lcall    UART_SEND
+00C3 7555A5          174             mov      UART_SEND_BUF,#0A5H
+00C6 1200E4          175             lcall    UART_SEND
+00C9 22              176     ret
+                     177     ;=============================================
+00CA                 178     interrupt_T0:
+00CA C0E0            179             push    acc                 ;Pay attention to here
+00CC C0D0            180             push    psw
+                     181     
+00CE 758C3C          182             mov             TH0,#03CH       ;50ms,load number
+00D1 758AB0          183             mov             TL0,#0B0H
+                     184     
+00D4 208306          185         jb          ZLG_KEY,LAB_TREAT_TIME  ;Test for key
+                     186             ;If any key down
+00D7 1205F7          187             lcall   read_key
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE     4
+
+00DA 7534FF          188             mov             TAG_OF_KEYDOWN,#0FFH    ;A key has been pushed
+                     189     
+00DD                 190     LAB_TREAT_TIME:
+00DD B140            191             call    treat_time
+                     192             
+00DF                 193     INTERRUPT_T0_EXIT:      
+00DF D0D0            194             pop             psw
+00E1 D0E0            195             pop             acc
+                     196     
+00E3 32              197     reti
+                     198     ;----------------串口------------------
+00E4                 199     UART_SEND:
+00E4 855599          200                     mov             SBUF,UART_SEND_BUF
+00E7 3099FD          201                     jnb             TI,$
+00EA C299            202                     clr             TI
+00EC 22              203     ret
+                     204     
+00ED                 205     INTERRUPT_SERIAL:
+                     206     ;No data to receive,then exit
+00ED C0E0            207                     push    acc                 ;Pay attention to here
+00EF 8966            208                     mov     TEMP_NUM,r1
+00F1 C0D0            209                     push    psw  
+                     210             
+00F3 30986D          211                     jnb             RI,INTERRUPT_SERIAL_EXIT        ;Receive data, 1 byte
+00F6 C298            212                     clr             RI
+                     213                     
+00F8 7942            214                     mov     r1,#UART_REC_BUF
+00FA E567            215                     mov     a,UART_REC_CNT
+00FC 29              216                     add     a,r1
+00FD F9              217                     mov     r1,a
+                     218                     
+00FE 859941          219                     mov             UART_REC_DATA,SBUF
+0101 E553            220                     mov     a,UART_REC_STATE     
+                     221     ;;;-----------0----------------
+0103 B4000D          222                     cjne    a,#0,UART_REC_STATE_1
+0106 E541            223                     mov     a,UART_REC_DATA
+0108 B45A58          224                     cjne    a,#05AH,INTERRUPT_SERIAL_EXIT
+010B 0553            225                     inc     UART_REC_STATE
+                     226     
+010D A741            227                     mov     @r1 , UART_REC_DATA  
+010F 0567            228                     inc     UART_REC_CNT
+0111 8050            229                     jmp     INTERRUPT_SERIAL_EXIT
+0113                 230     UART_REC_STATE_1:
+0113 B40115          231                     cjne    a,#1,UART_REC_STATE_2
+0116 E541            232                     mov     a,UART_REC_DATA
+0118 B45A08          233                     cjne    a,#05AH,UART_REC_STATE_1_else
+011B 0553            234                     inc     UART_REC_STATE  
+011D A741            235             mov     @r1,UART_REC_DATA 
+011F 0567            236                     inc     UART_REC_CNT
+0121 8040            237             jmp     INTERRUPT_SERIAL_EXIT
+0123                 238     UART_REC_STATE_1_else:
+0123 755300          239             mov     UART_REC_STATE,#0
+0126 756700          240                     mov     UART_REC_CNT,#0
+0129 8038            241                 jmp     INTERRUPT_SERIAL_EXIT       
+012B                 242     UART_REC_STATE_2:
+012B B40208          243             cjne    a,#2,UART_REC_STATE_3
+012E 0553            244             inc     UART_REC_STATE
+0130 A741            245             mov     @r1,UART_REC_DATA
+0132 0567            246                     inc     UART_REC_CNT
+0134 802D            247             jmp     INTERRUPT_SERIAL_EXIT
+0136                 248     UART_REC_STATE_3:
+0136 B4030B          249                      cjne    a,#3,UART_REC_STATE_4
+0139 854154          250                      mov     UART_REC_NUM ,UART_REC_DATA
+013C 0553            251                      inc     UART_REC_STATE
+                     252                                     
+013E A741            253                      mov     @r1,UART_REC_DATA      
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE     5
+
+0140 0567            254                      inc     UART_REC_CNT
+0142 801F            255                      jmp     INTERRUPT_SERIAL_EXIT  
+0144                 256     UART_REC_STATE_4:   
+0144 B4040E          257                      cjne    a,#4,UART_REC_STATE_5
+                     258                      
+0147 A741            259                      mov     @R1,UART_REC_DATA       
+0149 0567            260                      inc     UART_REC_CNT
+014B 1554            261                      dec     UART_REC_NUM
+014D E554            262                      mov     a,UART_REC_NUM
+014F 7012            263                      jnz     INTERRUPT_SERIAL_EXIT
+0151 0553            264                      inc     UART_REC_STATE
+0153 800E            265                      jmp     INTERRUPT_SERIAL_EXIT
+0155                 266     UART_REC_STATE_5:
+0155 B4050B          267                     cjne    a,#5,INTERRUPT_SERIAL_EXIT
+0158 756700          268                     mov     UART_REC_CNT,#0
+015B A741            269                     mov     @R1,UART_REC_DATA
+015D 755300          270                     mov     UART_REC_STATE,#0
+0160 755601          271                     mov     UART_REC_FLAG,#1
+0163                 272     INTERRUPT_SERIAL_EXIT:
+                     273                             
+0163 D0D0            274                     pop             psw
+0165 A966            275                     mov     r1,TEMP_NUM
+0167 D0E0            276                     pop             acc
+0169 32              277     reti
+                     278     ;---------------------------------
+016A                 279     INQUIRY_TPHH:
+016A 755300          280           mov               UART_REC_STATE,#0
+016D 755600          281           mov               UART_REC_FLAG,#0
+                     282                
+0170 7555A5          283           mov               UART_SEND_BUF,#0A5H
+0173 1200E4          284           lcall             UART_SEND
+0176 755552          285           mov               UART_SEND_BUF,#52H
+0179 1200E4          286           lcall     UART_SEND
+017C 7555F7          287           mov       UART_SEND_BUF,#0F7H
+017F 1200E4          288           lcall     UART_SEND
+                     289                 
+0182                 290     INQUIRY_TPHH_WAIT:
+0182 E556            291               mov           a,UART_REC_FLAG
+0184 B401FB          292               cjne          a,#1,INQUIRY_TPHH_WAIT
+                     293               
+                     294     ;         mov       r1,#UART_REC_BUF + 13       
+                     295     ;         mov       a,@r1
+                     296     ;         addc      a,#81
+                     297     ;         mov       @r1,a
+                     298     ;         jc        INQUIRY_H_MODIFY      
+0187 801C            299               jmp       INQUIRY_TPHH_MAIN
+                     300     ;----------------------------------------
+                     301     ;----------------------------------------
+0189                 302     INQUIRY_T_PD_ELSE:
+0189 19              303           dec       r1
+018A E7              304               mov       a,@r1
+018B F4              305               cpl       a
+018C 04              306               inc       a
+018D F7              307               mov       @r1,a
+018E 8034            308               jmp   INQUIRY_T_PD_JMP
+0190                 309     INQUIRY_T_PD:
+0190 75622D          310         mov         LCD_DATA_BUFF,#2DH   
+0193 1206A5          311             lcall       lcd_write_data      
+0196 09              312             inc         r1
+0197 E7              313             mov         a,@r1
+0198 F4              314             cpl         a
+0199 C3              315             clr         c
+019A 3401            316             addc        a,#01H
+019C F7              317             mov         @r1,a
+019D 40EA            318             jc          INQUIRY_T_PD_ELSE
+019F 19              319             dec         r1
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE     6
+
+01A0 E7              320             mov         a,@r1
+01A1 F4              321             cpl         a
+01A2 F7              322             mov         @r1,a
+01A3 801F            323         jmp         INQUIRY_T_PD_JMP
+01A5                 324     INQUIRY_TPHH_MAIN:
+                     325     
+                     326     
+                     327     
+                     328     
+                     329     
+                     330     
+01A5 756A00          331               mov       TAG_HEAD0,#0          
+01A8 756180          332               mov           LCD_COMM_BUFF,#80H    
+01AB 120660          333               lcall         LCD_WRITE_COMM           
+01AE 756254          334               mov       LCD_DATA_BUFF,#54H   
+01B1 1206A5          335               lcall     lcd_write_data        
+01B4 75623A          336               mov       LCD_DATA_BUFF,#3AH   
+01B7 1206A5          337               lcall     lcd_write_data      
+                     338     
+01BA 7946            339           mov       r1,#UART_REC_BUF + 4
+01BC E7              340               mov       a,@r1
+01BD C3              341               clr       c
+01BE 33              342               rlc       a
+01BF 40CF            343               jc        INQUIRY_T_PD
+01C1 C3              344               clr       c
+01C2 13              345               rrc       a
+01C3 F7              346               mov       @r1,a
+01C4                 347     INQUIRY_T_PD_JMP:
+01C4 12047C          348               lcall         BIN16_TO_DEC_NUM
+                     349               
+01C7 7190            350               call      DATA_NUM_DIS    
+01C9 75622E          351               mov       LCD_DATA_BUFF,#2EH   
+01CC 1206A5          352               lcall     lcd_write_data  
+01CF 795E            353               mov       r1,#DEC_NUM+4        
+01D1 E7              354               mov        a,@r1
+01D2 75F010          355           mov        b,#16
+01D5 84              356               div        ab
+01D6 FB              357               mov        r3,a
+01D7 ACF0            358               mov        r4,b         
+01D9 8B62            359              mov            LCD_DATA_BUFF,r3
+01DB 53620F          360              anl            LCD_DATA_BUFF,#0FH
+01DE 436230          361              orl        LCD_DATA_BUFF,#30H
+01E1 1206A5          362              lcall      lcd_write_data
+01E4 8C62            363              mov            LCD_DATA_BUFF,r4
+01E6 53620F          364              anl            LCD_DATA_BUFF,#0FH
+01E9 436230          365              orl        LCD_DATA_BUFF,#30H
+01EC 1206A5          366              lcall      lcd_write_data
+                     367              ;---------sign------
+01EF 756260          368               mov       LCD_DATA_BUFF,#60H   
+01F2 1206A5          369               lcall     lcd_write_data        
+01F5 756243          370               mov       LCD_DATA_BUFF,#43H   
+01F8 1206A5          371               lcall     lcd_write_data        
+                     372     ;---------------------------------------------    
+01FB 7948            373                mov          r1,#UART_REC_BUF + 6
+01FD 120408          374               lcall         BIN32_TO_DEC_NUM
+0200 756A00          375               mov       TAG_HEAD0,#0          
+0203 756190          376               mov           LCD_COMM_BUFF,#90H    
+0206 120660          377               lcall         LCD_WRITE_COMM           
+0209 756250          378               mov       LCD_DATA_BUFF,#50H   
+020C 1206A5          379               lcall     lcd_write_data        
+020F 75623A          380               mov       LCD_DATA_BUFF,#3AH   
+0212 1206A5          381               lcall     lcd_write_data      
+0215 7190            382               call      DATA_NUM_DIS    
+0217 75622E          383               mov       LCD_DATA_BUFF,#2EH   
+021A 1206A5          384               lcall     lcd_write_data  
+021D 795E            385               mov       r1,#DEC_NUM+4        
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE     7
+
+021F E7              386               mov        a,@r1
+0220 75F010          387           mov        b,#16
+0223 84              388               div        ab
+0224 FB              389               mov        r3,a
+0225 ACF0            390               mov        r4,b         
+0227 8B62            391              mov            LCD_DATA_BUFF,r3
+0229 53620F          392              anl            LCD_DATA_BUFF,#0FH
+022C 436230          393              orl        LCD_DATA_BUFF,#30H
+022F 1206A5          394              lcall      lcd_write_data
+0232 8C62            395              mov            LCD_DATA_BUFF,r4
+0234 53620F          396              anl            LCD_DATA_BUFF,#0FH
+0237 436230          397              orl        LCD_DATA_BUFF,#30H
+023A 1206A5          398              lcall      lcd_write_data
+                     399              ;---------sign------
+023D 756250          400               mov       LCD_DATA_BUFF,#50H   
+0240 1206A5          401               lcall     lcd_write_data        
+0243 756261          402               mov       LCD_DATA_BUFF,#61H   
+0246 1206A5          403               lcall     lcd_write_data        
+                     404     ;--------------------------------------   
+0249 794C            405                mov          r1,#UART_REC_BUF + 10
+024B 12047C          406               lcall         BIN16_TO_DEC_NUM
+024E 756A00          407               mov       TAG_HEAD0,#0          
+0251 756188          408               mov           LCD_COMM_BUFF,#88H    
+0254 120660          409               lcall         LCD_WRITE_COMM           
+0257 756248          410               mov       LCD_DATA_BUFF,#48H   
+025A 1206A5          411               lcall     lcd_write_data        
+025D 756275          412               mov       LCD_DATA_BUFF,#75H   
+0260 1206A5          413               lcall     lcd_write_data        
+0263 75626D          414               mov       LCD_DATA_BUFF,#6DH   
+0266 1206A5          415               lcall     lcd_write_data  
+0269 75623A          416               mov       LCD_DATA_BUFF,#3AH   
+026C 1206A5          417               lcall     lcd_write_data      
+026F 7190            418               call      DATA_NUM_DIS    
+0271 75622E          419               mov       LCD_DATA_BUFF,#2EH   
+0274 1206A5          420               lcall     lcd_write_data  
+0277 795E            421               mov       r1,#DEC_NUM+4        
+0279 E7              422               mov        a,@r1
+027A 75F010          423           mov        b,#16
+027D 84              424               div        ab
+027E FB              425               mov        r3,a
+027F ACF0            426               mov        r4,b         
+0281 8B62            427              mov            LCD_DATA_BUFF,r3
+0283 53620F          428              anl            LCD_DATA_BUFF,#0FH
+0286 436230          429              orl        LCD_DATA_BUFF,#30H
+0289 1206A5          430              lcall      lcd_write_data
+028C 8C62            431              mov            LCD_DATA_BUFF,r4
+028E 53620F          432              anl            LCD_DATA_BUFF,#0FH
+0291 436230          433              orl        LCD_DATA_BUFF,#30H
+0294 1206A5          434              lcall      lcd_write_data
+                     435              ;---------sign------
+0297 756225          436               mov       LCD_DATA_BUFF,#25H   
+029A 1206A5          437               lcall     lcd_write_data        
+                     438     ;---------------------------------      
+029D 756198          439                mov          LCD_COMM_BUFF,#98H    
+02A0 120660          440               lcall         LCD_WRITE_COMM           
+02A3 756248          441               mov       LCD_DATA_BUFF,#48H   
+02A6 1206A5          442               lcall     lcd_write_data        
+02A9 75623A          443               mov       LCD_DATA_BUFF,#3AH   
+02AC 1206A5          444               lcall     lcd_write_data
+                     445     
+02AF 794F            446               mov       r1,#UART_REC_BUF + 13       
+02B1 E7              447               mov       a,@r1
+02B2 3451            448               addc      a,#81
+02B4 F7              449               mov       @r1,a
+02B5 4039            450               jc        INQUIRY_H_MODIFY
+02B7                 451     INQUIRY_H_PD_JMP1:
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE     8
+
+02B7 794E            452               mov           r1,#UART_REC_BUF + 12
+02B9 E7              453               mov       a,@r1
+02BA C3              454               clr       c
+02BB 33              455               rlc       a
+02BC 403F            456               jc        INQUIRY_H_PD
+02BE C3              457               clr       c
+02BF 13              458               rrc       a
+02C0 F7              459               mov       @r1,a
+02C1                 460     INQUIRY_H_PD_JMP:       
+02C1 12047C          461               lcall         BIN16_TO_DEC_NUM
+                     462               
+02C4 756A00          463               mov       TAG_HEAD0,#0          
+02C7 7190            464               call      DATA_NUM_DIS   
+                     465               
+02C9 795E            466               mov       r1,#DEC_NUM+4       
+02CB E7              467               mov        a,@r1
+02CC 75F010          468           mov        b,#16
+02CF 84              469               div        ab
+02D0 FB              470               mov        r3,a
+02D1 ACF0            471               mov        r4,b         
+02D3 8B62            472              mov            LCD_DATA_BUFF,r3
+02D5 53620F          473              anl            LCD_DATA_BUFF,#0FH
+02D8 436230          474              orl        LCD_DATA_BUFF,#30H
+02DB 1206A5          475              lcall      lcd_write_data
+02DE 8C62            476              mov            LCD_DATA_BUFF,r4
+02E0 53620F          477              anl            LCD_DATA_BUFF,#0FH
+02E3 436230          478              orl        LCD_DATA_BUFF,#30H
+02E6 1206A5          479              lcall      lcd_write_data
+                     480              ;---------sign------
+02E9 75626D          481               mov       LCD_DATA_BUFF,#6DH   
+02EC 1206A5          482               lcall     lcd_write_data      
+02EF                 483     INQUIRY_TPHH_OUT:
+02EF 22              484     ret
+02F0                 485     INQUIRY_H_MODIFY:
+02F0 19              486          dec       r1
+02F1 E7              487              mov       a,@r1
+02F2 04              488              inc       a
+02F3 F7              489              mov       @r1,a
+02F4 80C1            490          jmp       INQUIRY_H_PD_JMP1
+02F6                 491     INQUIRY_H_PD_ELSE:
+02F6 19              492           dec       r1
+02F7 E7              493               mov       a,@r1
+02F8 F4              494               cpl       a
+02F9 04              495               inc       a
+02FA F7              496               mov       @r1,a
+02FB 80C4            497               jmp       INQUIRY_H_PD_JMP
+02FD                 498     INQUIRY_H_PD:
+02FD 75622D          499         mov         LCD_DATA_BUFF,#2DH   
+0300 1206A5          500             lcall       lcd_write_data      
+0303 09              501             inc         r1
+0304 E7              502             mov         a,@r1
+0305 F4              503             cpl         a
+0306 C3              504             clr         c
+0307 3401            505             addc        a,#01H
+0309 F7              506             mov         @r1,a
+030A 40EA            507             jc          INQUIRY_H_PD_ELSE
+030C 19              508             dec         r1
+030D E7              509             mov         a,@r1
+030E F4              510             cpl         a
+030F F7              511             mov         @r1,a
+0310 80AF            512         jmp         INQUIRY_H_PD_JMP
+                     513     
+                     514     ;---------------------------------
+0312                 515     INQUIRY_LUX:
+0312 755300          516           mov               UART_REC_STATE,#0
+0315 755600          517           mov               UART_REC_FLAG,#0
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE     9
+
+                     518                
+0318 7555A5          519           mov               UART_SEND_BUF,#0A5H
+031B 1200E4          520           lcall             UART_SEND
+031E 755551          521           mov               UART_SEND_BUF,#51H
+0321 1200E4          522           lcall     UART_SEND
+0324 7555F6          523           mov       UART_SEND_BUF,#0F6H
+0327 1200E4          524           lcall     UART_SEND
+                     525                 
+032A                 526     INQUIRY_LUX_WAIT:
+032A E556            527               mov           a,UART_REC_FLAG
+032C B401FB          528               cjne          a,#1,INQUIRY_LUX_WAIT
+                     529     
+032F 7946            530           mov       r1,#UART_REC_BUF + 4
+0331 120408          531               lcall         BIN32_TO_DEC_NUM
+0334 756A00          532               mov       TAG_HEAD0,#0
+                     533               
+0337 756190          534               mov           LCD_COMM_BUFF,#90H
+033A 120660          535               lcall         LCD_WRITE_COMM    
+033D 75624C          536               mov       LCD_DATA_BUFF,#4CH   
+0340 1206A5          537               lcall     lcd_write_data        
+0343 756275          538               mov       LCD_DATA_BUFF,#75H   
+0346 1206A5          539               lcall     lcd_write_data        
+0349 756278          540               mov       LCD_DATA_BUFF,#78H   
+034C 1206A5          541               lcall     lcd_write_data      
+034F 75623A          542               mov       LCD_DATA_BUFF,#3AH   
+0352 1206A5          543               lcall     lcd_write_data      
+0355 7190            544               call      DATA_NUM_DIS  
+                     545               
+0357 75622E          546               mov       LCD_DATA_BUFF,#2EH   
+035A 1206A5          547               lcall     lcd_write_data
+                     548               
+035D 795E            549               mov       r1,#DEC_NUM+4
+035F E7              550               mov        a,@r1
+0360 75F010          551           mov        b,#16
+0363 84              552               div        ab
+0364 FB              553               mov        r3,a
+0365 ACF0            554               mov        r4,b         
+0367 8B62            555              mov            LCD_DATA_BUFF,r3
+0369 53620F          556              anl            LCD_DATA_BUFF,#0FH
+036C 436230          557              orl        LCD_DATA_BUFF,#30H
+036F 1206A5          558              lcall      lcd_write_data
+0372 8C62            559              mov            LCD_DATA_BUFF,r4
+0374 53620F          560              anl            LCD_DATA_BUFF,#0FH
+0377 436230          561              orl        LCD_DATA_BUFF,#30H
+037A 1206A5          562              lcall      lcd_write_data
+                     563              
+037D 75626C          564               mov       LCD_DATA_BUFF,#6CH   
+0380 1206A5          565               lcall     lcd_write_data        
+0383 756275          566               mov       LCD_DATA_BUFF,#75H   
+0386 1206A5          567               lcall     lcd_write_data        
+0389 756278          568               mov       LCD_DATA_BUFF,#78H   
+038C 1206A5          569               lcall     lcd_write_data
+038F                 570     INQUIRY_LUX_OUT:
+038F 22              571     ret
+                     572     
+0390                 573     DATA_NUM_DIS:
+0390 E569            574          mov        a,BIT_NUM
+0392 6006            575              jz         DATA_NUM_DIS0
+0394 795C            576              mov        r1,#DEC_NUM+2
+0396 7A02            577              mov        r2,#2
+0398 8004            578              jmp        DATA_NUM_MAIN
+039A                 579     DATA_NUM_DIS0:
+039A 795A            580          mov        r1,#DEC_NUM
+039C 7A04            581              mov        r2,#4
+039E                 582     DATA_NUM_MAIN:
+039E E7              583          mov        a,@r1
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    10
+
+039F 75F010          584              mov        b,#16
+03A2 84              585              div        ab
+03A3 FB              586              mov        r3,a
+03A4 ACF0            587              mov        r4,b
+03A6 E56A            588              mov        a,TAG_HEAD0
+03A8 B40118          589              cjne       a,#1,DATA_NUM_ELSE
+03AB 8B62            590              mov            LCD_DATA_BUFF,r3
+03AD 53620F          591              anl            LCD_DATA_BUFF,#0FH
+03B0 436230          592              orl        LCD_DATA_BUFF,#30H
+03B3 1206A5          593              lcall      lcd_write_data
+03B6 8C62            594              mov            LCD_DATA_BUFF,r4
+03B8 53620F          595              anl            LCD_DATA_BUFF,#0FH
+03BB 436230          596              orl        LCD_DATA_BUFF,#30H
+03BE 1206A5          597              lcall      lcd_write_data
+03C1 8036            598          jmp        DATA_NUM_NEXT
+03C3                 599     DATA_NUM_ELSE:
+03C3 EB              600          mov        a,r3
+03C4 600E            601              jz         DATA_NUM_ELSE_1
+03C6 8B62            602              mov            LCD_DATA_BUFF,r3
+03C8 53620F          603              anl            LCD_DATA_BUFF,#0FH
+03CB 436230          604              orl        LCD_DATA_BUFF,#30H
+03CE 1206A5          605              lcall      lcd_write_data
+03D1 756A01          606              mov        TAG_HEAD0,#1
+03D4                 607     DATA_NUM_ELSE_1:         
+03D4 E56A            608              mov        a,TAG_HEAD0
+03D6 6010            609              jz         DATA_NUM_ELSE_2
+03D8 8C62            610              mov            LCD_DATA_BUFF,r4
+03DA 53620F          611              anl            LCD_DATA_BUFF,#0FH
+03DD 436230          612              orl        LCD_DATA_BUFF,#30H
+03E0 1206A5          613              lcall      lcd_write_data
+03E3 756A01          614              mov        TAG_HEAD0,#1
+03E6 8011            615              jmp        DATA_NUM_NEXT
+03E8                 616     DATA_NUM_ELSE_2:
+03E8 EC              617          mov        a,r4
+03E9 600E            618              jz         DATA_NUM_NEXT
+03EB 8C62            619              mov            LCD_DATA_BUFF,r4
+03ED 53620F          620              anl            LCD_DATA_BUFF,#0FH
+03F0 436230          621              orl        LCD_DATA_BUFF,#30H
+03F3 1206A5          622              lcall      lcd_write_data
+03F6 756A01          623              mov        TAG_HEAD0,#1
+03F9                 624     DATA_NUM_NEXT:   
+03F9 09              625          inc        r1
+03FA DAA2            626          djnz       r2,DATA_NUM_MAIN
+03FC E56A            627          mov        a,TAG_HEAD0
+03FE B40006          628          cjne       a,#0,DATA_NUM_GO
+0401 756230          629          mov        LCD_DATA_BUFF,#30H
+0404 1206A5          630          lcall      lcd_write_data
+0407                 631     DATA_NUM_GO:
+0407 22              632     ret
+                     633     
+                     634     
+                     635     
+0408                 636     BIN32_TO_DEC_NUM:
+0408 756900          637           mov       BIT_NUM,#0
+040B 785A            638               mov           r0,#DEC_NUM
+040D 7E05            639               mov           r6,#5
+040F                 640     CLEAR_DEC_LOOP:
+040F 7600            641               mov           @r0,#0
+0411 08              642               inc           r0
+0412 DEFB            643               djnz          r6,CLEAR_DEC_LOOP
+                     644               
+0414 E7              645               mov       a,@r1
+0415 FA              646               mov           r2,a
+0416 09              647               inc           r1
+0417 E7              648               mov       a,@r1
+0418 FB              649               mov           r3,a
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    11
+
+0419 09              650               inc           r1
+041A E7              651               mov       a,@r1
+041B FC              652               mov           r4,a
+041C 09              653               inc           r1
+041D E7              654               mov       a,@r1
+041E FD              655               mov           r5,a
+                     656     
+041F 753720          657               mov           DISPOAL_NUM,#32
+0422                 658     BIN32_SHIFT_LOOP:
+0422 120444          659               lcall         BCD_ADJUST
+                     660     
+0425 C3              661               clr           c
+0426 ED              662               mov           a,r5
+0427 33              663               rlc           a
+0428 FD              664               mov           r5,a
+0429 EC              665               mov           a,r4
+042A 33              666               rlc           a
+042B FC              667               mov           r4,a
+042C EB              668               mov           a,r3
+042D 33              669               rlc           a
+042E FB              670               mov           r3,a
+042F EA              671               mov           a,r2
+0430 33              672               rlc           a
+0431 FA              673               mov           r2,a
+                     674     
+0432 9268            675               mov           BIT_TMP,c
+                     676     
+0434 785E            677               mov           r0,#DEC_NUM+4
+0436 7E05            678               mov           r6,#5
+0438 A268            679               mov           c,BIT_TMP
+043A                 680     BCD_SHIFT_DEC_LOOP:
+043A E6              681               mov           a,@r0
+043B 33              682               rlc           a
+043C F6              683               mov           @r0,a
+043D 18              684               dec           r0
+043E DEFA            685               djnz          r6,BCD_SHIFT_DEC_LOOP
+                     686     
+0440 D537DF          687               djnz          DISPOAL_NUM,BIN32_SHIFT_LOOP
+0443 22              688     ret
+                     689     
+0444                 690     BCD_ADJUST:
+0444 E569            691           mov       a,BIT_NUM
+0446 7006            692               jnz       BCD_ADJUST_16
+0448 785A            693               mov           r0,#DEC_NUM
+044A 7E05            694               mov           r6,#5
+044C 8004            695               jmp       BCD_ADJUST_LOOP
+044E                 696     BCD_ADJUST_16:  
+044E 785C            697               mov           r0,#DEC_NUM+2
+0450 7E03            698               mov           r6,#3
+0452                 699     BCD_ADJUST_LOOP:
+0452 E6              700               mov           a,@r0
+0453 F538            701               mov           DISPOAL_0,a
+                     702     
+0455 E538            703               mov           a,DISPOAL_0
+0457 C4              704               swap          a
+0458 540F            705               anl           a,#0FH
+045A F539            706               mov           DISPOAL_1,a
+045C C3              707               clr           c
+045D E539            708               mov           a,DISPOAL_1
+045F 9405            709               subb          a,#5
+0461 4004            710               jc            BCD_HIGH_OK
+0463 E6              711               mov           a,@r0
+0464 2430            712               add           a,#30H
+0466 F6              713               mov           @r0,a
+0467                 714     BCD_HIGH_OK:
+0467 E538            715               mov           a,DISPOAL_0
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    12
+
+0469 540F            716               anl           a,#0FH
+046B F539            717               mov           DISPOAL_1,a
+046D C3              718               clr           c
+046E E539            719               mov           a,DISPOAL_1
+0470 9405            720               subb          a,#5
+0472 4004            721               jc            BCD_LOW_OK
+0474 E6              722               mov           a,@r0
+0475 2403            723               add           a,#03H
+0477 F6              724               mov           @r0,a
+0478                 725     BCD_LOW_OK:
+0478 08              726               inc           r0
+0479 DED7            727               djnz          r6,BCD_ADJUST_LOOP
+047B 22              728     ret
+                     729     
+047C                 730     BIN16_TO_DEC_NUM:
+047C 756901          731           mov       BIT_NUM,#1
+047F 785C            732               mov           r0,#DEC_NUM+2
+0481 7E03            733               mov           r6,#3
+0483                 734     CLEAR_DEC_LOOP16:
+0483 7600            735               mov           @r0,#0
+0485 08              736               inc           r0
+0486 DEFB            737               djnz          r6,CLEAR_DEC_LOOP16
+                     738               
+0488 E7              739               mov       a,@r1
+0489 FA              740               mov           r2,a
+048A 09              741               inc           r1
+048B E7              742               mov       a,@r1
+048C FB              743               mov           r3,a
+                     744     
+048D 753710          745               mov           DISPOAL_NUM,#16
+0490                 746     BIN16_SHIFT_LOOP:
+0490 120444          747               lcall         BCD_ADJUST
+                     748     
+0493 C3              749               clr           c
+0494 EB              750               mov           a,r3
+0495 33              751               rlc           a
+0496 FB              752               mov           r3,a
+0497 EA              753               mov           a,r2
+0498 33              754               rlc           a
+0499 FA              755               mov           r2,a
+                     756     
+049A 9268            757               mov           BIT_TMP,c
+                     758     
+049C 785E            759               mov           r0,#DEC_NUM+4
+049E 7E03            760               mov           r6,#3
+04A0 A268            761               mov           c,BIT_TMP
+04A2                 762     BCD_SHIFT_DEC_LOOP16:
+04A2 E6              763               mov           a,@r0
+04A3 33              764               rlc           a
+04A4 F6              765               mov           @r0,a
+04A5 18              766               dec           r0
+04A6 DEFA            767               djnz          r6,BCD_SHIFT_DEC_LOOP16
+                     768     
+04A8 D537E5          769               djnz          DISPOAL_NUM,BIN16_SHIFT_LOOP
+04AB 22              770     ret
+                     771     
+                     772     ;*****************************************************************
+04AC                 773     init_lcd:
+                     774     
+04AC 756101          775             mov             LCD_COMM_BUFF,#00000001B        ;CLEAR DISPLAY
+04AF 120660          776             lcall   lcd_write_comm
+                     777     
+04B2 756130          778             mov             LCD_COMM_BUFF,#00110000B        ;FUNCTION SETTING
+04B5 120660          779             lcall   lcd_write_comm
+                     780     
+04B8 756102          781             mov             LCD_COMM_BUFF,#00000010B        ;DDRAM SET TO '00H'
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    13
+
+04BB 120660          782             lcall   lcd_write_comm
+                     783     
+04BE 756104          784             mov             LCD_COMM_BUFF,#00000100B        ;
+04C1 120660          785             lcall   lcd_write_comm
+                     786     
+04C4 75610C          787             mov             LCD_COMM_BUFF,#00001100B        ;DISPLAY ON
+04C7 120660          788             lcall   lcd_write_comm
+                     789     
+04CA 1204CE          790             lcall    clear_screen                   ;CLEARING SCREEN and set ddream address to 
+                             0
+                     791     
+04CD 22              792     ret
+                     793     ;*****************************************************************
+04CE                 794     clear_screen:
+04CE 756101          795             mov             LCD_COMM_BUFF,#00000001B        ;CLEARING SCREEN
+04D1 120660          796             lcall   lcd_write_comm
+                     797     
+04D4 756180          798             mov             LCD_COMM_BUFF,#10000000B        ;SET DDRAM ADDRESS
+04D7 120660          799             lcall   lcd_write_comm
+04DA 22              800     ret
+                     801     ;*****************************************************************
+04DB                 802     refresh_screen:
+04DB 1204CE          803         lcall        clear_screen
+04DE E56F            804             mov      a,TAG_INQUIRY
+04E0 7004            805             jnz             refresh_screen_tphh
+04E2 7112            806             call    INQUIRY_LUX
+04E4 8002            807             jmp     refresh_screen_main
+04E6                 808     refresh_screen_tphh:
+04E6 316A            809             call    INQUIRY_TPHH
+04E8                 810     refresh_screen_main:    
+04E8 D1FA            811         call        DELAY1
+                     812     
+                     813     
+                     814     
+                     815     
+                     816     
+                     817     
+                     818     
+                     819     
+                     820     
+                     821             
+                     822             
+04EA F127            823             call    delay_500MS
+04EC 753500          824             mov     TAG_OF_REFRESH,#00
+                     825     
+                     826             
+04EF 22              827     ret
+                     828     ;*****************************************************************
+04F0                 829     DIS_HEX_NUM:
+04F0 75F010          830        mov          b,#16
+04F3 84              831        div          ab
+04F4 ACF0            832        mov      r4,b
+04F6 7A00            833        mov      r2,#0
+04F8 7B00            834        mov      r3,#0
+                     835        
+04FA BC0902          836        cjne     r4,#9,B_NOT_EQUAL
+04FD 800B            837        jmp      A_MODIFY
+04FF                 838     B_NOT_EQUAL:
+04FF 5002            839        jnc          B_NEED_MODIF   
+0501 4007            840        jc           A_MODIFY
+0503                 841     B_NEED_MODIF:
+0503 F9              842        mov          r1,a
+0504 EC              843        mov          a,r4
+0505 2407            844        add          a,#7
+0507 FC              845        mov          r4,a
+0508 E9              846        mov          a,r1 
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    14
+
+0509 0B              847        inc          r3
+050A                 848     A_MODIFY:
+050A B40902          849        cjne     a,#9,A_NOT_EQUAL
+050D 8007            850        jmp      DIS_HEX_NUM_MAIN
+050F                 851     A_NOT_EQUAL:
+050F 5002            852        jnc          A_NEED_MODIF   
+0511 4003            853        jc           DIS_HEX_NUM_MAIN
+0513                 854     A_NEED_MODIF:
+0513 2407            855        add          a,#7
+0515 0A              856        inc          r2
+0516                 857     DIS_HEX_NUM_MAIN:
+0516 F562            858        mov      LCD_DATA_BUFF,a
+0518 53620F          859        anl          LCD_DATA_BUFF,#0FH
+051B EA              860        mov      a,r2
+051C 6005            861        jz       A_NEED_NM
+051E 436240          862        orl          LCD_DATA_BUFF,#40H
+0521 8003            863        jmp      A_GO
+0523                 864     A_NEED_NM:
+0523 436230          865        orl          LCD_DATA_BUFF,#30H
+0526                 866     A_GO:  
+0526 1206A5          867        lcall        LCD_WRITE_DATA
+                     868        
+0529 8C62            869        mov          LCD_DATA_BUFF,r4
+052B 53620F          870        anl          LCD_DATA_BUFF,#0FH
+052E EB              871        mov      a,r3
+052F 6005            872        jz       B_NEED_NM
+0531 436240          873        orl          LCD_DATA_BUFF,#40H
+0534 8003            874        jmp      B_GO
+0536                 875     B_NEED_NM:
+0536 436230          876             orl             LCD_DATA_BUFF,#30H
+0539                 877     B_GO:
+0539 1206A5          878        lcall        LCD_WRITE_DATA
+                     879     
+053C 12070C          880        lcall    delay_lcd_wait
+053F 22              881     ret
+                     882     ;****************************************
+0540                 883     treat_time:
+                     884     ;The number of 50ms add 1
+                     885     
+0540 053F            886             inc             TIME_50MS_COUNTER
+                     887     
+0542 E53F            888             mov             a, TIME_50MS_COUNTER
+0544 B4143A          889             cjne    a,#20,TREAT_TIME_EXIT           ; 20*50 ms      =       1s      
+0547 E53E            890             mov             a,TIME_SECOND_BUFF
+0549 04              891             inc             a
+054A D4              892             da              a
+054B F53E            893             mov             TIME_SECOND_BUFF,a
+054D 753F00          894             mov             TIME_50MS_COUNTER,#00H
+                     895     
+0550 E53B            896         mov         a,REFRESH_TIME
+0552 B40006          897             cjne    a,#0,  refresh_time_dec
+0555 753B03          898             mov     REFRESH_TIME,#3
+0558 7535FF          899             mov             TAG_OF_REFRESH,#0FFH
+055B                 900     refresh_time_dec:
+055B 153B            901         dec         REFRESH_TIME    
+                     902        
+055D E53E            903             mov             a, TIME_SECOND_BUFF
+055F B4601F          904             cjne    a,#60H,TREAT_TIME_EXIT          ;60     s=      1min
+0562 E53D            905             mov             a,TIME_MINUTE_BUFF
+0564 04              906             inc             a
+0565 D4              907             da              a
+0566 F53D            908             mov             TIME_MINUTE_BUFF,a
+0568 753E00          909             mov             TIME_SECOND_BUFF,#00H
+                     910     
+056B E53D            911             mov             a,TIME_MINUTE_BUFF
+056D B46011          912             cjne    a,#60H,TREAT_TIME_EXIT          ;60min=1h
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    15
+
+0570 E53C            913             mov             a,TIME_HOUR_BUFF
+0572 04              914             inc             a
+0573 D4              915             da              a
+0574 F53C            916             mov             TIME_HOUR_BUFF,a
+0576 753D00          917             mov             TIME_MINUTE_BUFF,#00H
+                     918     
+0579 E53C            919             mov             a,TIME_HOUR_BUFF
+057B B42403          920             cjne    a,#24H,TREAT_TIME_EXIT          ;If hour=24 then to 0
+057E 753C00          921             mov             TIME_HOUR_BUFF,#00H
+                     922     
+0581                 923     TREAT_TIME_EXIT:
+0581 22              924     ret
+                     925     ;*****************************************************************
+0582                 926     display_time:
+0582 C0E0            927             push    acc
+                     928             ;Set position
+0584 756189          929             mov         LCD_COMM_BUFF,#089H
+0587 120660          930             lcall   lcd_write_comm
+                     931             
+                     932             ;Display hour
+058A E53C            933             mov     a,TIME_HOUR_BUFF
+058C C4              934             swap    a
+058D F562            935             mov     LCD_DATA_BUFF,a
+058F 53620F          936             anl     LCD_DATA_BUFF,#0FH
+0592 436230          937             orl     LCD_DATA_BUFF,#30H
+0595 1206A5          938             lcall   lcd_write_data
+                     939     
+0598 853C62          940             mov     LCD_DATA_BUFF,TIME_HOUR_BUFF
+059B 53620F          941             anl     LCD_DATA_BUFF,#0FH
+059E 436230          942             orl     LCD_DATA_BUFF,#30H
+05A1 1206A5          943             lcall   lcd_write_data
+                     944     
+                     945             ;Display ':'
+05A4 75623A          946             mov     LCD_DATA_BUFF,#3AH
+05A7 1206A5          947             lcall   lcd_write_data
+                     948     
+                     949             ;Display minute
+05AA E53D            950             mov     a,TIME_MINUTE_BUFF
+05AC C4              951             swap    a
+05AD F562            952             mov     LCD_DATA_BUFF,a
+05AF 53620F          953             anl     LCD_DATA_BUFF,#0FH
+05B2 436230          954             orl     LCD_DATA_BUFF,#30H
+05B5 1206A5          955             lcall   lcd_write_data
+                     956     
+05B8 853D62          957             mov     LCD_DATA_BUFF,TIME_MINUTE_BUFF
+05BB 53620F          958             anl     LCD_DATA_BUFF,#0FH
+05BE 436230          959             orl     LCD_DATA_BUFF,#30H
+05C1 1206A5          960             lcall   lcd_write_data
+                     961     
+                     962             ;Display ':'
+05C4 75623A          963             mov     LCD_DATA_BUFF,#3AH
+05C7 1206A5          964             lcall   lcd_write_data
+                     965     
+                     966             ;Display second
+05CA E53E            967             mov     a,TIME_SECOND_BUFF
+05CC C4              968             swap    a
+05CD F562            969             mov     LCD_DATA_BUFF,a
+05CF 53620F          970             anl     LCD_DATA_BUFF,#0FH
+05D2 436230          971             orl     LCD_DATA_BUFF,#30H
+05D5 1206A5          972             lcall   lcd_write_data
+                     973     
+05D8 853E62          974             mov     LCD_DATA_BUFF,TIME_SECOND_BUFF
+05DB 53620F          975             anl     LCD_DATA_BUFF,#0FH
+05DE 436230          976             orl     LCD_DATA_BUFF,#30H
+05E1 1206A5          977             lcall   lcd_write_data
+                     978     
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    16
+
+05E4 D0E0            979             pop     acc
+05E6 22              980     ret
+                     981     ;****************************************************
+05E7                 982     display_head_string:
+                     983             ;Display string of "TIME:"
+05E7 756190          984             mov     LCD_COMM_BUFF,#090H
+05EA 120660          985             lcall   lcd_write_comm
+                     986     
+05ED 756405          987             mov     LCD_STRING_LENGTH,#5
+05F0 90073C          988             mov     DPTR,#TAB_STR_TIME
+05F3 1206EA          989             lcall   display_string  
+05F6 22              990     ret
+                     991     ;****************************************************
+05F7                 992     read_key:
+05F7 753215          993             mov             ZLG_SEND_BUF,#00010101B         ;Send the command of reading keyboa
+                             rd
+05FA 12061C          994             lcall   zlg_send
+05FD 12063F          995             lcall   zlg_receive                     ;Read the data of keyboard
+0600 D280            996             setb    ZLG_CS                          ;Set standby mode
+0602 22              997     ret
+                     998     ;*****************************************************************
+                     999     
+0603                1000     manage_key:
+0603 AF31           1001             mov         r7,ZLG_REC_BUF
+0605 BF0F0D         1002             cjne    r7,#15,MANAGE_KEY_EXIT
+0608 E56F           1003             mov     a,TAG_INQUIRY
+060A B40105         1004             cjne    a,#1,manage_key_15_else
+060D 756F00         1005             mov     TAG_INQUIRY,#0
+0610 8003           1006             jmp     MANAGE_KEY_EXIT
+0612                1007     manage_key_15_else:
+0612 756F01         1008         mov     TAG_INQUIRY,#1
+                    1009     
+                    1010     
+                    1011     
+                    1012     
+                    1013     
+                    1014     
+                    1015     
+                    1016     
+                    1017     
+                    1018     
+0615                1019     MANAGE_KEY_EXIT:
+0615 753400         1020             mov     TAG_OF_KEYDOWN,#00H     ;Clear the tag of key
+0618 7535FF         1021             mov TAG_OF_REFRESH,#0FFH
+061B 22             1022     ret
+                    1023     ;*****************************************************************
+                    1024     ;Send a byte to MCU with higer bit first
+061C                1025     zlg_send:
+061C 753008         1026             mov     ZLG_BIT_CNT,#8          ;Set the number of data sended
+061F C280           1027             clr     ZLG_CS                  ;Set set ZLG7289 ready,T1
+0621 120719         1028             lcall   delay_50;T1
+                    1029     
+0624                1030     ZLG_SEND_LP:
+                    1031             ;Send a bit
+0624 8532E0         1032             mov     acc,ZLG_SEND_BUF
+0627 33             1033             rlc     a
+0628 85E032         1034             mov     ZLG_SEND_BUF,acc
+062B 9282           1035             mov     ZLG_DATA,c
+062D 00             1036             nop                             ;Wait for data to ready
+062E 00             1037             nop
+                    1038     
+062F D281           1039             setb    ZLG_CLK                 ;T2
+0631 120720         1040             lcall   delay_8
+0634 C281           1041             clr     ZLG_CLK                 ;T3
+0636 120720         1042             lcall   delay_8
+                    1043             
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    17
+
+0639 D530E8         1044             djnz    ZLG_BIT_CNT,ZLG_SEND_LP ;Loop to next bit
+                    1045     
+063C C282           1046             clr     ZLG_DATA
+                    1047     
+063E 22             1048             ret
+                    1049     ;*****************************************************************
+                    1050     ;Receive a byte to ZLG7289 with higer bit first
+063F                1051     zlg_receive:
+063F 753008         1052             mov     ZLG_BIT_CNT,#8          ;Set the number of data received
+0642 C280           1053             clr     ZLG_CS                  ;Set set ZLG7289 ready,T1
+0644 120719         1054             lcall   delay_50
+                    1055     
+0647                1056     ZLG_REC_LP:
+                    1057             ;Receive a bit
+0647 D281           1058             setb    ZLG_CLK                 ;T2
+0649 120720         1059             lcall   delay_8
+                    1060     
+064C A282           1061             mov     c,ZLG_DATA
+064E 8531E0         1062             mov     acc,ZLG_REC_BUF
+0651 33             1063             rlc     a
+0652 85E031         1064             mov     ZLG_REC_BUF,acc
+                    1065     
+0655 C281           1066             clr     ZLG_CLK                 ;T3
+0657 120720         1067             lcall   delay_8
+                    1068     
+065A D530EA         1069             djnz    ZLG_BIT_CNT,ZLG_REC_LP  ;Loop to next bit
+                    1070     
+065D C282           1071             clr             ZLG_DATA
+                    1072     
+065F 22             1073             ret
+                    1074     ;===============================================
+                    1075     
+                    1076     
+                    1077     
+0660                1078     lcd_write_comm:
+0660 C0E0           1079             push    acc
+0662 C0D0           1080             push    psw
+                    1081     
+0664 12070C         1082             lcall   delay_lcd_wait          ;INSTEAD OF CHECKING BF STATE
+                    1083     
+0667 D285           1084             setb    LCD_CS
+                    1085     
+                    1086             ;Write the 1th byte
+0669 756308         1087             mov     LCD_BIT_CNT_BUFF,#08H
+066C 74F8           1088             mov     a,#11111000B
+066E                1089     LCD_COMM1:                              
+066E C3             1090             clr     c
+066F 33             1091             rlc     a
+0670 C287           1092             clr     LCD_SCLK
+0672 9286           1093             mov     LCD_SID,c
+0674 D287           1094             setb    LCD_SCLK
+0676 D563F5         1095             djnz    LCD_BIT_CNT_BUFF,LCD_COMM1
+                    1096     
+                    1097             ;Write the 2th byte
+0679 E561           1098             mov     a,LCD_COMM_BUFF
+067B 54F0           1099             anl     a,#0F0H
+067D 756308         1100             mov     LCD_BIT_CNT_BUFF,#8
+0680                1101     LCD_COMM2:
+0680 C3             1102             clr     c
+0681 33             1103             rlc     a
+0682 C287           1104             clr     LCD_SCLK
+0684 9286           1105             mov     LCD_SID,C
+0686 D287           1106             setb    LCD_SCLK
+0688 D563F5         1107             djnz    LCD_BIT_CNT_BUFF,LCD_COMM2
+                    1108     
+                    1109             ;Write the 3th byte
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    18
+
+068B E561           1110             mov     a,LCD_COMM_BUFF
+068D C4             1111             swap    a
+068E 54F0           1112             anl     a,#0F0H
+0690 756308         1113             mov     LCD_BIT_CNT_BUFF,#08H
+0693                1114     LCD_COMM3:
+0693 C3             1115             clr     c
+0694 33             1116             rlc     a
+0695 C287           1117             clr     LCD_SCLK
+0697 9286           1118             mov     LCD_SID,C
+0699 D287           1119             setb    LCD_SCLK
+069B D563F5         1120             djnz    LCD_BIT_CNT_BUFF,LCD_COMM3
+                    1121     
+069E C285           1122             clr     LCD_CS
+                    1123     
+06A0 D0D0           1124             pop     psw
+06A2 D0E0           1125             pop     acc
+06A4 22             1126     ret
+                    1127     ;===============================================
+                    1128     
+                    1129     
+                    1130     
+06A5                1131     lcd_write_data:
+06A5 C0E0           1132             push    acc
+06A7 C0D0           1133             push    psw
+                    1134     
+06A9 12070C         1135             lcall   delay_lcd_wait          ;INSTEAD OF CHECKING BF STATE
+06AC D285           1136             setb    LCD_CS                  ;Enable lcd
+                    1137             
+                    1138             ;Write the 1th byte
+06AE 756308         1139             mov             LCD_BIT_CNT_BUFF,#08H
+06B1 74FA           1140             mov             a,#11111010B            ;'11111'+RW+RS+'0'
+06B3                1141     LCD_DATA1:      
+06B3 C3             1142             clr             c
+06B4 33             1143             rlc             a
+06B5 C287           1144             clr             LCD_SCLK
+06B7 9286           1145             mov             LCD_SID,C
+06B9 D287           1146             setb    LCD_SCLK
+06BB D563F5         1147             djnz    LCD_BIT_CNT_BUFF,LCD_DATA1
+                    1148     
+                    1149             ;Write the 2th byte
+06BE E562           1150             mov             a,LCD_DATA_BUFF
+06C0 54F0           1151             anl             a,#0F0H
+06C2 756308         1152             mov             LCD_BIT_CNT_BUFF,#8
+06C5                1153     LCD_DATA2:      
+06C5 C3             1154             clr             c
+06C6 33             1155             rlc             a
+06C7 C287           1156             clr             LCD_SCLK
+06C9 9286           1157             mov             LCD_SID,C
+06CB D287           1158             setb    LCD_SCLK
+06CD D563F5         1159             djnz    LCD_BIT_CNT_BUFF,LCD_DATA2
+                    1160     
+                    1161             ;Write the 3th byte
+06D0 E562           1162             mov             a,LCD_DATA_BUFF
+06D2 C4             1163             swap    a
+06D3 54F0           1164             anl             a,#0F0H
+06D5 756308         1165             mov             LCD_BIT_CNT_BUFF,#8
+06D8                1166     LCD_DATA3:      
+06D8 C3             1167             clr             c       
+06D9 33             1168             rlc             a
+06DA C287           1169             clr             LCD_SCLK
+06DC 9286           1170             mov             LCD_SID,C
+06DE D287           1171             setb    LCD_SCLK
+06E0 D563F5         1172             djnz    LCD_BIT_CNT_BUFF,LCD_DATA3
+                    1173     
+06E3 C285           1174             clr             LCD_CS
+                    1175     
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    19
+
+06E5 D0D0           1176             pop             psw
+06E7 D0E0           1177             pop             acc
+06E9 22             1178     ret
+                    1179     
+                    1180     ;===============================================
+                    1181     
+                    1182     
+                    1183     
+                    1184     
+06EA                1185     display_string:
+06EA C0E0           1186             push    acc
+                    1187     
+06EC                1188     DISP_STRING_LP:         
+06EC E4             1189             clr             a
+06ED 93             1190             movc    a,@A+DPTR
+06EE F562           1191             mov             LCD_DATA_BUFF,a
+06F0 1206A5         1192             lcall   lcd_write_data
+06F3 A3             1193             inc             DPTR
+06F4 D564F5         1194             djnz    LCD_STRING_LENGTH,DISP_STRING_LP
+                    1195     
+06F7 D0E0           1196             pop             acc
+06F9 22             1197             ret
+                    1198     ;===============================================
+                    1199     ;===============================================
+06FA                1200     DELAY1:
+06FA 7F10           1201             MOV  R7,#010H
+06FC                1202     D11:    
+06FC 7E10           1203             MOV  R6,#010H
+06FE DEFE           1204             DJNZ R6,$
+0700 DFFA           1205             DJNZ R7,D11
+0702 22             1206             RET
+                    1207     ;===============================================
+0703                1208     DELAY:
+0703 7900           1209             MOV  R1,#00H
+0705 7A00           1210     D2:     MOV  R2,#00H
+0707 DAFE           1211             DJNZ R2,$
+0709 D9FA           1212             DJNZ R1,D2
+070B 22             1213             RET
+                    1214     ;===============================================
+070C                1215     delay_lcd_wait:
+070C 757110         1216             MOV  VAR_DELAY_1,#010H
+070F                1217     D111:   
+070F 757210         1218             MOV  VAR_DELAY_2,#010H
+0712 D572FD         1219             DJNZ VAR_DELAY_2,$
+0715 D571F7         1220             DJNZ VAR_DELAY_1,D111
+0718 22             1221             ret
+                    1222     ;*****************************************************************
+                    1223     ;Delay for (50+2) us
+0719                1224     delay_50:
+0719 757019         1225             mov     VAR_DELAY,#25
+071C D570FD         1226             djnz    VAR_DELAY,$
+071F 22             1227             ret
+                    1228     ;*****************************************************************
+                    1229     ;Delay for (8+2) us
+0720                1230     delay_8:
+0720 757004         1231             mov     VAR_DELAY,#4
+0723 D570FD         1232             djnz    VAR_DELAY,$
+0726 22             1233             ret
+                    1234     ;*****************************************************************
+                    1235     ;Delay for 500MS
+0727                1236     delay_500MS:
+0727 757302         1237             mov     VAR_DELAY_3,#2
+072A                1238     DELAY_LOOP_3:
+072A 7572FA         1239             mov     VAR_DELAY_2,#250
+072D                1240     DELAY_LOOP_2:
+072D 7571FA         1241             mov     VAR_DELAY_1,#250
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    20
+
+0730                1242     DELAY_LOOP_1:
+0730 00             1243             nop
+0731 00             1244             nop
+0732 D571FB         1245             djnz    VAR_DELAY_1,DELAY_LOOP_1
+0735 D572F5         1246             djnz    VAR_DELAY_2,DELAY_LOOP_2        
+0738 D573EF         1247             djnz    VAR_DELAY_3,DELAY_LOOP_3        
+073B 22             1248             ret
+                    1249     ;*****************************************************************
+073C 54494D45       1250     TAB_STR_TIME:   DB 54H,49H,4DH,45H,3AH
+0740 3A                      
+                    1251     ;*****************************************************************
+                    1252     END
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    21
+
+SYMBOL TABLE LISTING
+------ ----- -------
+
+
+N A M E                T Y P E  V A L U E   ATTRIBUTES
+
+ACC . . . . . . . . .  D ADDR   00E0H   A   
+A_GO. . . . . . . . .  C ADDR   0526H   A   
+A_MODIFY. . . . . . .  C ADDR   050AH   A   
+A_NEED_MODIF. . . . .  C ADDR   0513H   A   
+A_NEED_NM . . . . . .  C ADDR   0523H   A   
+A_NOT_EQUAL . . . . .  C ADDR   050FH   A   
+B . . . . . . . . . .  D ADDR   00F0H   A   
+BCD_ADJUST. . . . . .  C ADDR   0444H   A   
+BCD_ADJUST_16 . . . .  C ADDR   044EH   A   
+BCD_ADJUST_LOOP . . .  C ADDR   0452H   A   
+BCD_HIGH_OK . . . . .  C ADDR   0467H   A   
+BCD_LOW_OK. . . . . .  C ADDR   0478H   A   
+BCD_SHIFT_DEC_LOOP. .  C ADDR   043AH   A   
+BCD_SHIFT_DEC_LOOP16.  C ADDR   04A2H   A   
+BIN16_SHIFT_LOOP. . .  C ADDR   0490H   A   
+BIN16_TO_DEC_NUM. . .  C ADDR   047CH   A   
+BIN32_SHIFT_LOOP. . .  C ADDR   0422H   A   
+BIN32_TO_DEC_NUM. . .  C ADDR   0408H   A   
+BIT_NUM . . . . . . .  N NUMB   0069H   A   
+BIT_TMP . . . . . . .  B ADDR   002DH.0 A   
+B_GO. . . . . . . . .  C ADDR   0539H   A   
+B_NEED_MODIF. . . . .  C ADDR   0503H   A   
+B_NEED_NM . . . . . .  C ADDR   0536H   A   
+B_NOT_EQUAL . . . . .  C ADDR   04FFH   A   
+CLEAR_BUF_LOOP. . . .  C ADDR   0089H   A   
+CLEAR_DEC_LOOP. . . .  C ADDR   040FH   A   
+CLEAR_DEC_LOOP16. . .  C ADDR   0483H   A   
+CLEAR_NUM_LOOP. . . .  C ADDR   0092H   A   
+CLEAR_SCREEN. . . . .  C ADDR   04CEH   A   
+D11 . . . . . . . . .  C ADDR   06FCH   A   
+D111. . . . . . . . .  C ADDR   070FH   A   
+D2. . . . . . . . . .  C ADDR   0705H   A   
+DATA_NUM_DIS. . . . .  C ADDR   0390H   A   
+DATA_NUM_DIS0 . . . .  C ADDR   039AH   A   
+DATA_NUM_ELSE . . . .  C ADDR   03C3H   A   
+DATA_NUM_ELSE_1 . . .  C ADDR   03D4H   A   
+DATA_NUM_ELSE_2 . . .  C ADDR   03E8H   A   
+DATA_NUM_GO . . . . .  C ADDR   0407H   A   
+DATA_NUM_MAIN . . . .  C ADDR   039EH   A   
+DATA_NUM_NEXT . . . .  C ADDR   03F9H   A   
+DEC_NUM . . . . . . .  C ADDR   005AH   A   
+DELAY . . . . . . . .  C ADDR   0703H   A   
+DELAY1. . . . . . . .  C ADDR   06FAH   A   
+DELAY_50. . . . . . .  C ADDR   0719H   A   
+DELAY_500MS . . . . .  C ADDR   0727H   A   
+DELAY_8 . . . . . . .  C ADDR   0720H   A   
+DELAY_LCD_WAIT. . . .  C ADDR   070CH   A   
+DELAY_LOOP_1. . . . .  C ADDR   0730H   A   
+DELAY_LOOP_2. . . . .  C ADDR   072DH   A   
+DELAY_LOOP_3. . . . .  C ADDR   072AH   A   
+DISPLAY_HEAD_STRING .  C ADDR   05E7H   A   
+DISPLAY_LOOP. . . . .  C ADDR   0040H   A   
+DISPLAY_STRING. . . .  C ADDR   06EAH   A   
+DISPLAY_TIME. . . . .  C ADDR   0582H   A   
+DISPOAL_0 . . . . . .  N NUMB   0038H   A   
+DISPOAL_1 . . . . . .  N NUMB   0039H   A   
+DISPOAL_2 . . . . . .  N NUMB   003AH   A   
+DISPOAL_COUNT . . . .  N NUMB   0060H   A   
+DISPOAL_NUM . . . . .  N NUMB   0037H   A   
+DISP_STRING_LP. . . .  C ADDR   06ECH   A   
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    22
+
+DIS_HEX_NUM . . . . .  C ADDR   04F0H   A   
+DIS_HEX_NUM_MAIN. . .  C ADDR   0516H   A   
+EA. . . . . . . . . .  B ADDR   00A8H.7 A   
+ES. . . . . . . . . .  B ADDR   00A8H.4 A   
+ET0 . . . . . . . . .  B ADDR   00A8H.1 A   
+ET1 . . . . . . . . .  B ADDR   00A8H.3 A   
+INIT_LCD. . . . . . .  C ADDR   04ACH   A   
+INQUIRY_H_MODIFY. . .  C ADDR   02F0H   A   
+INQUIRY_H_PD. . . . .  C ADDR   02FDH   A   
+INQUIRY_H_PD_ELSE . .  C ADDR   02F6H   A   
+INQUIRY_H_PD_JMP. . .  C ADDR   02C1H   A   
+INQUIRY_H_PD_JMP1 . .  C ADDR   02B7H   A   
+INQUIRY_LUX . . . . .  C ADDR   0312H   A   
+INQUIRY_LUX_OUT . . .  C ADDR   038FH   A   
+INQUIRY_LUX_WAIT. . .  C ADDR   032AH   A   
+INQUIRY_TPHH. . . . .  C ADDR   016AH   A   
+INQUIRY_TPHH_MAIN . .  C ADDR   01A5H   A   
+INQUIRY_TPHH_OUT. . .  C ADDR   02EFH   A   
+INQUIRY_TPHH_WAIT . .  C ADDR   0182H   A   
+INQUIRY_T_PD. . . . .  C ADDR   0190H   A   
+INQUIRY_T_PD_ELSE . .  C ADDR   0189H   A   
+INQUIRY_T_PD_JMP. . .  C ADDR   01C4H   A   
+INTERRUPT_SERIAL. . .  C ADDR   00EDH   A   
+INTERRUPT_SERIAL_EXIT  C ADDR   0163H   A   
+INTERRUPT_T0. . . . .  C ADDR   00CAH   A   
+INTERRUPT_T0_EXIT . .  C ADDR   00DFH   A   
+LAB_TREAT_TIME. . . .  C ADDR   00DDH   A   
+LCD_BIT_CNT_BUFF. . .  N NUMB   0063H   A   
+LCD_COMM1 . . . . . .  C ADDR   066EH   A   
+LCD_COMM2 . . . . . .  C ADDR   0680H   A   
+LCD_COMM3 . . . . . .  C ADDR   0693H   A   
+LCD_COMM_BUFF . . . .  N NUMB   0061H   A   
+LCD_CS. . . . . . . .  B ADDR   0080H.5 A   
+LCD_DATA1 . . . . . .  C ADDR   06B3H   A   
+LCD_DATA2 . . . . . .  C ADDR   06C5H   A   
+LCD_DATA3 . . . . . .  C ADDR   06D8H   A   
+LCD_DATA_BUFF . . . .  N NUMB   0062H   A   
+LCD_POSITION_BUFF . .  N NUMB   0065H   A   
+LCD_SCLK. . . . . . .  B ADDR   0080H.7 A   
+LCD_SID . . . . . . .  B ADDR   0080H.6 A   
+LCD_STRING_LENGTH . .  N NUMB   0064H   A   
+LCD_WRITE_COMM. . . .  C ADDR   0660H   A   
+LCD_WRITE_DATA. . . .  C ADDR   06A5H   A   
+MAIN. . . . . . . . .  C ADDR   0030H   A   
+MAIN_LOOP . . . . . .  C ADDR   0033H   A   
+MANAGE_KEY. . . . . .  C ADDR   0603H   A   
+MANAGE_KEY_15_ELSE. .  C ADDR   0612H   A   
+MANAGE_KEY_EXIT . . .  C ADDR   0615H   A   
+NEXT_LOOP . . . . . .  C ADDR   0047H   A   
+P0. . . . . . . . . .  D ADDR   0080H   A   
+PSW . . . . . . . . .  D ADDR   00D0H   A   
+READ_KEY. . . . . . .  C ADDR   05F7H   A   
+REFRESH_SCREEN. . . .  C ADDR   04DBH   A   
+REFRESH_SCREEN_MAIN .  C ADDR   04E8H   A   
+REFRESH_SCREEN_TPHH .  C ADDR   04E6H   A   
+REFRESH_TIME. . . . .  N NUMB   003BH   A   
+REFRESH_TIME_DEC. . .  C ADDR   055BH   A   
+RI. . . . . . . . . .  B ADDR   0098H.0 A   
+SBUF. . . . . . . . .  D ADDR   0099H   A   
+SCON. . . . . . . . .  D ADDR   0098H   A   
+SYSTEM_INITIALIZE . .  C ADDR   004AH   A   
+TAB_STR_TIME. . . . .  C ADDR   073CH   A   
+TAG_HEAD0 . . . . . .  N NUMB   006AH   A   
+TAG_INQUIRY . . . . .  N NUMB   006FH   A   
+TAG_OF_KEYDOWN. . . .  N NUMB   0034H   A   
+TAG_OF_REC. . . . . .  N NUMB   0036H   A   
+A51 MACRO ASSEMBLER  LCD_CLOCK                                                            12/02/2025 14:52:06 PAGE    23
+
+TAG_OF_REFRESH. . . .  N NUMB   0035H   A   
+TEMP_NUM. . . . . . .  N NUMB   0066H   A   
+TH0 . . . . . . . . .  D ADDR   008CH   A   
+TH1 . . . . . . . . .  D ADDR   008DH   A   
+TI. . . . . . . . . .  B ADDR   0098H.1 A   
+TIME_50MS_COUNTER . .  N NUMB   003FH   A   
+TIME_HOUR_BUFF. . . .  N NUMB   003CH   A   
+TIME_MINUTE_BUFF. . .  N NUMB   003DH   A   
+TIME_SECOND_BUFF. . .  N NUMB   003EH   A   
+TL0 . . . . . . . . .  D ADDR   008AH   A   
+TL1 . . . . . . . . .  D ADDR   008BH   A   
+TMOD. . . . . . . . .  D ADDR   0089H   A   
+TR0 . . . . . . . . .  B ADDR   0088H.4 A   
+TR1 . . . . . . . . .  B ADDR   0088H.6 A   
+TREAT_TIME. . . . . .  C ADDR   0540H   A   
+TREAT_TIME_EXIT . . .  C ADDR   0581H   A   
+UART_REC_BUF. . . . .  C ADDR   0042H   A   
+UART_REC_CNT. . . . .  N NUMB   0067H   A   
+UART_REC_DATA . . . .  N NUMB   0041H   A   
+UART_REC_FLAG . . . .  N NUMB   0056H   A   
+UART_REC_NUM. . . . .  N NUMB   0054H   A   
+UART_REC_STATE. . . .  N NUMB   0053H   A   
+UART_REC_STATE_1. . .  C ADDR   0113H   A   
+UART_REC_STATE_1_ELSE  C ADDR   0123H   A   
+UART_REC_STATE_2. . .  C ADDR   012BH   A   
+UART_REC_STATE_3. . .  C ADDR   0136H   A   
+UART_REC_STATE_4. . .  C ADDR   0144H   A   
+UART_REC_STATE_5. . .  C ADDR   0155H   A   
+UART_SEND . . . . . .  C ADDR   00E4H   A   
+UART_SEND_BUF . . . .  N NUMB   0055H   A   
+VAR_DELAY . . . . . .  N NUMB   0070H   A   
+VAR_DELAY_1 . . . . .  N NUMB   0071H   A   
+VAR_DELAY_2 . . . . .  N NUMB   0072H   A   
+VAR_DELAY_3 . . . . .  N NUMB   0073H   A   
+ZLG_BIT_CNT . . . . .  N NUMB   0030H   A   
+ZLG_CLK . . . . . . .  B ADDR   0080H.1 A   
+ZLG_CS. . . . . . . .  B ADDR   0080H.0 A   
+ZLG_DATA. . . . . . .  B ADDR   0080H.2 A   
+ZLG_DECIMAL . . . . .  N NUMB   0033H   A   
+ZLG_KEY . . . . . . .  B ADDR   0080H.3 A   
+ZLG_RECEIVE . . . . .  C ADDR   063FH   A   
+ZLG_REC_BUF . . . . .  N NUMB   0031H   A   
+ZLG_REC_LP. . . . . .  C ADDR   0647H   A   
+ZLG_SEND. . . . . . .  C ADDR   061CH   A   
+ZLG_SEND_BUF. . . . .  N NUMB   0032H   A   
+ZLG_SEND_LP . . . . .  C ADDR   0624H   A   
+
+
+REGISTER BANK(S) USED: 0 
+
+
+ASSEMBLY COMPLETE.  0 WARNING(S), 0 ERROR(S)
